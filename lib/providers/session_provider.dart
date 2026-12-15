@@ -153,6 +153,30 @@ class SessionProvider extends ChangeNotifier {
     }
   }
 
+  /// Saves the farmer's location (municipality + barangay).
+  /// Farmers can only rent harvesters in their own municipality.
+  Future<void> updateLocation({
+    required String municipality,
+    required String barangay,
+  }) async {
+    final u = _user;
+    if (u == null) return;
+    await Db.users.doc(u.uid).update({
+      'municipality': municipality,
+      'barangay': barangay,
+    });
+    _user = AppUser(
+      uid: u.uid,
+      fullName: u.fullName,
+      email: u.email,
+      role: u.role,
+      municipality: municipality,
+      barangay: barangay,
+      mobile: u.mobile,
+    );
+    notifyListeners();
+  }
+
   Future<void> resetPassword(String email) async {
     try {
       await _auth.sendPasswordResetEmail(email: email.trim());

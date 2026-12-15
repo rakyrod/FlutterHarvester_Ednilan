@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../config.dart';
 import '../../models/harvester.dart';
 import '../../models/rental.dart';
 import '../../providers/session_provider.dart';
@@ -11,6 +12,7 @@ import '../../utils/validators.dart';
 import '../../widgets/common.dart';
 
 /// Rent request form. Estimated total = field size x rate per hectare.
+/// Farmers can only rent harvesters in their own municipality.
 class RentRequestScreen extends StatefulWidget {
   final Harvester harvester;
   final VoidCallback onSent;
@@ -25,7 +27,6 @@ class _RentRequestScreenState extends State<RentRequestScreen> {
   final _fieldSize = TextEditingController();
   final _dateText = TextEditingController();
   final _notes = TextEditingController();
-  String? _municipality;
   String? _barangay;
   DateTime? _harvestDate;
   bool _sending = false;
@@ -37,10 +38,10 @@ class _RentRequestScreenState extends State<RentRequestScreen> {
   @override
   void initState() {
     super.initState();
-    // Start with the farmer's own location from their profile.
+    // Start with the farmer's own barangay from their profile.
     final user = context.read<SessionProvider>().user;
-    _municipality = (user?.municipality.isNotEmpty ?? false) ? user!.municipality : null;
-    _barangay = (user?.barangay.isNotEmpty ?? false) ? user!.barangay : null;
+    final barangays = AppConfig.locations[h.municipality] ?? const <String>[];
+    _barangay = (user != null && barangays.contains(user.barangay)) ? user.barangay : null;
   }
 
   @override
@@ -78,6 +79,10 @@ class _RentRequestScreenState extends State<RentRequestScreen> {
   Future<void> _send() async {
     if (!_formKey.currentState!.validate()) return;
     final user = context.read<SessionProvider>().user!;
+    if (user.municipality != h.municipality) {
+      showSnack(context, 'You can only rent harvesters in ${user.municipality}.', error: true);
+      return;
+    }
     setState(() => _sending = true);
     try {
       await Db.createRental(Rental(
@@ -87,7 +92,7 @@ class _RentRequestScreenState extends State<RentRequestScreen> {
         harvesterId: h.id,
         harvesterName: h.name,
         ratePerHectare: h.ratePerHectare,
-        municipality: _municipality!,
+        municipality: h.municipality,
         barangay: _barangay!,
         fieldSize: _size,
         harvestDate: _harvestDate!,
@@ -110,6 +115,33 @@ class _RentRequestScreenState extends State<RentRequestScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final user = context.watch<SessionProvider>().user;
+    if (user != null && user.municipality != h.municipality) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Rent request')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.location_off_outlined, size: 56, color: AppColors.muted),
+                const SizedBox(height: 16),
+                const Text('Outside your area',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                Text(
+                  '${h.name} only serves ${h.municipality}. '
+                  'You can only rent harvesters in ${user.municipality.isEmpty ? 'your municipality' : user.municipality}.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: AppColors.muted),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: const Text('Rent request')),
       body: Form(
@@ -122,14 +154,24 @@ class _RentRequestScreenState extends State<RentRequestScreen> {
                 children: [
                   Text('${h.name} · ${peso(h.ratePerHectare)} / hectare',
                       style: const TextStyle(color: AppColors.muted)),
-                  LocationFields(
-                    municipality: _municipality,
-                    barangay: _barangay,
-                    onMunicipalityChanged: (v) => setState(() {
-                      _municipality = v;
-                      _barangay = null;
-                    }),
-                    onBarangayChanged: (v) => setState(() => _barangay = v),
+                  const FieldLabel('Municipality'),
+                  InputDecorator(
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.lock_outline),
+                      helperText: 'This harvester only serves this municipality.',
+                    ),
+                    child: Text(h.municipality),
+                  ),
+                  const FieldLabel('Barangay of your field'),
+                  DropdownButtonFormField<String>(
+                    value: _barangay,
+                    isExpanded: true,
+                    hint: const Text('Select barangay'),
+                    items: (AppConfig.locations[h.municipality] ?? const <String>[])
+                        .map((b) => DropdownMenuItem(value: b, child: Text(b)))
+                        .toList(),
+                    onChanged: (v) => setState(() => _barangay = v),
+                    validator: (v) => v == null ? 'Select a barangay' : null,
                   ),
                   const FieldLabel('Field size (hectares)'),
                   TextFormField(
