@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "552005632629",
+    "project_id": "goharvest-49724",
+    "storage_bucket": "goharvest-49724.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:552005632629:android:c7fea3dbe659533a7a6e3c",
+        "android_client_info": {
+          "package_name": "com.example.goharvest"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "552005632629-urmmsbs4c119i1f9msm88dp0ii6gevvp.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.goharvest",
+            "certificate_hash": "056912fc4984cf9664e6bd8743e1e78eecc36b2b"
+          }
+        },
+        {
+          "client_id": "552005632629-kc3kektk8l31buq8j2tcml0ciqfgukca.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDq3hYOzjxiMgf2JlBzBMPkp-N7Zz6W-vc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "552005632629-kc3kektk8l31buq8j2tcml0ciqfgukca.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,92 @@
+rules_version = '2';
+
+// GoHarvest Firestore security rules.
+// Paste into Firebase console > Firestore Database > Rules, then Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function myRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    // ---------- Users ----------
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.role in ['farmer', 'owner'];
+      // Users can edit their own profile but cannot change their role.
+      allow update: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.role == resource.data.role;
+    }
+
+    // ---------- Harvesters (only owners post; only the poster edits) ----------
+    match /harvesters/{harvesterId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && myRole() == 'owner'
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.ratePerHectare is number
+        && request.resource.data.ratePerHectare > 0;
+      allow update: if signedIn()
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid;
+      allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
+    }
+
+    // ---------- Rentals ----------
+    match /rentals/{rentalId} {
+      // Only the farmer who asked and the owner of the harvester can see a rental.
+      allow read: if signedIn()
+        && (resource.data.farmerId == request.auth.uid
+            || resource.data.ownerId == request.auth.uid);
+
+      // Farmers create Pending requests for a real harvester.
+      allow create: if signedIn()
+        && myRole() == 'farmer'
+        && request.resource.data.farmerId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.fieldSize is number
+        && request.resource.data.fieldSize > 0
+        && request.resource.data.ownerId ==
+           get(/databases/$(database)/documents/harvesters/$(request.resource.data.harvesterId)).data.ownerId;
+
+      // Owner: pending -> approved | declined, approved -> done.
+      function ownerChangesStatus() {
+        let from = resource.data.status;
+        let to = request.resource.data.status;
+        return resource.data.ownerId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+          && ((from == 'pending' && (to == 'approved' || to == 'declined'))
+              || (from == 'approved' && to == 'done'));
+      }
+
+      // Farmer: rate once, only after the rental is Done.
+      function farmerRates() {
+        return resource.data.farmerId == request.auth.uid
+          && resource.data.status == 'done'
+          && resource.data.rated != true
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rated', 'rating']);
+      }
+
+      allow update: if signedIn() && (ownerChangesStatus() || farmerRates());
+    }
+
+    // ---------- Ratings (one per Done rental) ----------
+    match /ratings/{rentalId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.farmerId == request.auth.uid
+        && request.resource.data.stars is int
+        && request.resource.data.stars >= 1
+        && request.resource.data.stars <= 5
+        && get(/databases/$(database)/documents/rentals/$(rentalId)).data.farmerId == request.auth.uid
+        && get(/databases/$(database)/documents/rentals/$(rentalId)).data.status == 'done';
+    }
+  }
+}
